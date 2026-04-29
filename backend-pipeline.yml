@@ -1,19 +1,12 @@
-# Starter pipeline
-# Start with a minimal pipeline that you can customize to build and deploy your code.
-# Add steps that build, run tests, deploy, and more:
-# https://aka.ms/yaml
-
-
 trigger:
-  branches:
+  paths:
     include:
       - backend/*
 
 pool: self-hosted
 
 variables:
-- group: backend   # 👈 IMPORTANT (env vars here)
-
+- group: backend
 - name: imageName
   value: backend
 - name: imageTag
@@ -27,23 +20,18 @@ variables:
 - name: clusterName
   value: 'ecommerce-dev-cluster'
 - name: serviceName
-  value: 'backend-service'
-- name: taskDefinitionName
-  value: 'backend-task'
+  value: 'my-backend-service'
 
 stages:
-
 # =========================
 # BUILD & PUSH
 # =========================
 - stage: BuildAndPush
-  displayName: 'Backend Build & Push'
   jobs:
   - job: Docker_Process
     steps:
-
-    - script: docker system prune -af
-      displayName: "Clean Docker"
+    - script: docker system prune -f
+      displayName: "Clean Docker (Dangling Only)"
 
     - script: |
         cd backend
@@ -51,7 +39,7 @@ stages:
       displayName: "Build Docker Image"
 
     - task: ECRPushImage@1
-      displayName: "Push to Amazon ECR"
+      displayName: "Push to ECR"
       inputs:
         awsCredentials: 'aws-service-connection'
         regionName: '$(awsRegion)'
@@ -60,63 +48,52 @@ stages:
         sourceImageTag: '$(imageTag)'
         sourceImageId: '$(imageName):$(imageTag)'
         repositoryName: '$(repositoryName)'
-        pushTag: '$(imageTag)'
+        pushTag: latest
 
 # =========================
 # DEPLOY
 # =========================
 - stage: DeployToECS
-  displayName: "Deploy Backend to ECS"
   dependsOn: BuildAndPush
-  condition: succeeded()
   jobs:
   - job: Deploy
     steps:
-
-    # ✅ Fetch task definition (WITH credentials + region)
-    - task: AWSCLI@1
-      name: FetchTaskDef
-      displayName: "Fetch Task Definition"
-      inputs:
-        awsCredentials: 'aws-service-connection'
-        regionName: '$(awsRegion)'
-        awsCommand: 'ecs'
-        awsSubCommand: 'describe-task-definition'
-        awsArguments: '--task-definition $(taskDefinitionName)'
-
-    # ✅ Modify task definition
+    # 1. Generate the Task Definition first
     - powershell: |
-        $json = '$(FetchTaskDef.AwsCliOutput)'
-        $taskDef = $json | ConvertFrom-Json
-        $td = $taskDef.taskDefinition
+        $sourcePath = "backend/taskdef.json"
+        $targetPath = "taskdef.json"
+        
+        # 1. Define replacement values
+        $image = "$(awsAccountId).dkr.ecr.$(awsRegion).amazonaws.com/$(repositoryName):latest"
+        $dbUrl = '$(DATABASE_URL)'
+        $secret = '$(SECRET_KEY)'
 
-        # 🔥 Update image
-        $td.containerDefinitions[0].image = "$(awsAccountId).dkr.ecr.$(awsRegion).amazonaws.com/$(repositoryName):$(imageTag)"
+        # 2. Read raw text
+        $content = Get-Content $sourcePath -Raw
 
-        # 🔐 Inject environment variables
-        $td.containerDefinitions[0].environment = @(
-            @{ name="DATABASE_URL"; value="$(DATABASE_URL)" },
-            @{ name="SECRET_KEY"; value="$(SECRET_KEY)" },
-            @{ name="ACCESS_TOKEN_EXPIRE_MINUTES"; value="$(ACCESS_TOKEN_EXPIRE_MINUTES)" },
-            @{ name="CORS_ORIGINS"; value="$(CORS_ORIGINS)" }
+        # 3. Use .Replace() (Literal string replacement, safer than Regex -replace)
+        $content = $content.Replace("REPLACE_IMAGE", $image)
+        $content = $content.Replace("REPLACE_DB", $dbUrl)
+        $content = $content.Replace("REPLACE_SECRET", $secret)
+
+        # 4. Save as UTF8 without BOM (Requirement for many CLI parsers)
+        $Utf8NoBomEncoding = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText((Resolve-Path .).Path + "\$targetPath", $content, $Utf8NoBomEncoding)
+        
+        Write-Host "##[section]Successfully generated taskdef.json"
+      displayName: "Prepare Task Definition"
+
+    # 2. Verify the file exists and check contents
+    - script: |
+        if exist taskdef.json (
+            type taskdef.json
+        ) else (
+            echo taskdef.json not found!
+            exit 1
         )
+      displayName: "Check Final Task Definition"
 
-        # 🧹 Clean task definition (remove invalid fields)
-        $cleanTaskDef = @{
-            family = $td.family
-            networkMode = $td.networkMode
-            containerDefinitions = $td.containerDefinitions
-            requiresCompatibilities = $td.requiresCompatibilities
-            cpu = $td.cpu
-            memory = $td.memory
-            executionRoleArn = $td.executionRoleArn
-            taskRoleArn = $td.taskRoleArn
-        }
-
-        $cleanTaskDef | ConvertTo-Json -Depth 100 | Out-File new-taskdef.json
-      displayName: "Update Task Definition"
-
-    # ✅ Register new revision
+    # 3. Register new revision
     - task: AWSCLI@1
       displayName: "Register Task Definition"
       inputs:
@@ -124,9 +101,9 @@ stages:
         regionName: '$(awsRegion)'
         awsCommand: 'ecs'
         awsSubCommand: 'register-task-definition'
-        awsArguments: '--cli-input-json file://new-taskdef.json'
+        awsArguments: '--cli-input-json file://taskdef.json'
 
-    # ✅ Deploy new revision
+    # 4. Update ECS Service
     - task: AWSCLI@1
       displayName: "Update ECS Service"
       inputs:
