@@ -38,77 +38,80 @@ stages:
         docker build -t $(imageName):$(imageTag) .
       displayName: "Build Docker Image"
 
-    - task: ECRPushImage@1
-      displayName: "Push to ECR"
-      inputs:
-        awsCredentials: 'aws-service-connection'
-        regionName: '$(awsRegion)'
-        imageSource: 'imageName'
-        sourceImageName: '$(imageName)'
-        sourceImageTag: '$(imageTag)'
-        sourceImageId: '$(imageName):$(imageTag)'
-        repositoryName: '$(repositoryName)'
-        pushTag: latest
-
-# =========================
-# DEPLOY
-# =========================
-- stage: DeployToECS
-  dependsOn: BuildAndPush
-  jobs:
-  - job: Deploy
-    steps:
-    # 1. Generate the Task Definition first
-    - powershell: |
-        $sourcePath = "backend/taskdef.json"
-        $targetPath = "taskdef.json"
-        
-        # 1. Define replacement values
-        $image = "$(awsAccountId).dkr.ecr.$(awsRegion).amazonaws.com/$(repositoryName):latest"
-        $dbUrl = '$(DATABASE_URL)'
-        $secret = '$(SECRET_KEY)'
-
-        # 2. Read raw text
-        $content = Get-Content $sourcePath -Raw
-
-        # 3. Use .Replace() (Literal string replacement, safer than Regex -replace)
-        $content = $content.Replace("REPLACE_IMAGE", $image)
-        $content = $content.Replace("REPLACE_DB", $dbUrl)
-        $content = $content.Replace("REPLACE_SECRET", $secret)
-
-        # 4. Save as UTF8 without BOM (Requirement for many CLI parsers)
-        $Utf8NoBomEncoding = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText((Resolve-Path .).Path + "\$targetPath", $content, $Utf8NoBomEncoding)
-        
-        Write-Host "##[section]Successfully generated taskdef.json"
-      displayName: "Prepare Task Definition"
-
-    # 2. Verify the file exists and check contents
     - script: |
-        if exist taskdef.json (
-            type taskdef.json
-        ) else (
-            echo taskdef.json not found!
-            exit 1
-        )
-      displayName: "Check Final Task Definition"
+        trivy image --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress $(imageName):$(imageTag)
 
-    # 3. Register new revision
-    - task: AWSCLI@1
-      displayName: "Register Task Definition"
-      inputs:
-        awsCredentials: 'aws-service-connection'
-        regionName: '$(awsRegion)'
-        awsCommand: 'ecs'
-        awsSubCommand: 'register-task-definition'
-        awsArguments: '--cli-input-json file://taskdef.json'
+#     - task: ECRPushImage@1
+#       displayName: "Push to ECR"
+#       inputs:
+#         awsCredentials: 'aws-service-connection'
+#         regionName: '$(awsRegion)'
+#         imageSource: 'imageName'
+#         sourceImageName: '$(imageName)'
+#         sourceImageTag: '$(imageTag)'
+#         sourceImageId: '$(imageName):$(imageTag)'
+#         repositoryName: '$(repositoryName)'
+#         pushTag: latest
 
-    # 4. Update ECS Service
-    - task: AWSCLI@1
-      displayName: "Update ECS Service"
-      inputs:
-        awsCredentials: 'aws-service-connection'
-        regionName: '$(awsRegion)'
-        awsCommand: 'ecs'
-        awsSubCommand: 'update-service'
-        awsArguments: '--cluster $(clusterName) --service $(serviceName) --force-new-deployment'
+# # =========================
+# # DEPLOY
+# # =========================
+# - stage: DeployToECS
+#   dependsOn: BuildAndPush
+#   jobs:
+#   - job: Deploy
+#     steps:
+#     # 1. Generate the Task Definition first
+#     - powershell: |
+#         $sourcePath = "backend/taskdef.json"
+#         $targetPath = "taskdef.json"
+        
+#         # 1. Define replacement values
+#         $image = "$(awsAccountId).dkr.ecr.$(awsRegion).amazonaws.com/$(repositoryName):latest"
+#         $dbUrl = '$(DATABASE_URL)'
+#         $secret = '$(SECRET_KEY)'
+
+#         # 2. Read raw text
+#         $content = Get-Content $sourcePath -Raw
+
+#         # 3. Use .Replace() (Literal string replacement, safer than Regex -replace)
+#         $content = $content.Replace("REPLACE_IMAGE", $image)
+#         $content = $content.Replace("REPLACE_DB", $dbUrl)
+#         $content = $content.Replace("REPLACE_SECRET", $secret)
+
+#         # 4. Save as UTF8 without BOM (Requirement for many CLI parsers)
+#         $Utf8NoBomEncoding = New-Object System.Text.UTF8Encoding($false)
+#         [System.IO.File]::WriteAllText((Resolve-Path .).Path + "\$targetPath", $content, $Utf8NoBomEncoding)
+        
+#         Write-Host "##[section]Successfully generated taskdef.json"
+#       displayName: "Prepare Task Definition"
+
+#     # 2. Verify the file exists and check contents
+#     - script: |
+#         if exist taskdef.json (
+#             type taskdef.json
+#         ) else (
+#             echo taskdef.json not found!
+#             exit 1
+#         )
+#       displayName: "Check Final Task Definition"
+
+#     # 3. Register new revision
+#     - task: AWSCLI@1
+#       displayName: "Register Task Definition"
+#       inputs:
+#         awsCredentials: 'aws-service-connection'
+#         regionName: '$(awsRegion)'
+#         awsCommand: 'ecs'
+#         awsSubCommand: 'register-task-definition'
+#         awsArguments: '--cli-input-json file://taskdef.json'
+
+#     # 4. Update ECS Service
+#     - task: AWSCLI@1
+#       displayName: "Update ECS Service"
+#       inputs:
+#         awsCredentials: 'aws-service-connection'
+#         regionName: '$(awsRegion)'
+#         awsCommand: 'ecs'
+#         awsSubCommand: 'update-service'
+#         awsArguments: '--cluster $(clusterName) --service $(serviceName) --force-new-deployment'
