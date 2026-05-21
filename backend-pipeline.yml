@@ -41,17 +41,17 @@ stages:
     - script: |
         trivy image --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress $(imageName):$(imageTag)
 
-#     - task: ECRPushImage@1
-#       displayName: "Push to ECR"
-#       inputs:
-#         awsCredentials: 'aws-service-connection'
-#         regionName: '$(awsRegion)'
-#         imageSource: 'imageName'
-#         sourceImageName: '$(imageName)'
-#         sourceImageTag: '$(imageTag)'
-#         sourceImageId: '$(imageName):$(imageTag)'
-#         repositoryName: '$(repositoryName)'
-#         pushTag: latest
+    - task: ECRPushImage@1
+      displayName: "Push to ECR"
+      inputs:
+        awsCredentials: 'aws-service-connection'
+        regionName: '$(awsRegion)'
+        imageSource: 'imageName'
+        sourceImageName: '$(imageName)'
+        sourceImageTag: '$(imageTag)'
+        sourceImageId: '$(imageName):$(imageTag)'
+        repositoryName: '$(repositoryName)'
+        pushTag: latest
 
 # # =========================
 # # DEPLOY
