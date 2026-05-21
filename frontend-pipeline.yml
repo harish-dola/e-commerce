@@ -45,17 +45,17 @@ stages:
               trivy image --severity HIGH,CRITICAL --exit-code 1 --no-progress $(Name):$(imageTag)
             displayName: Trivy Scan
 
-  #         - task: ECRPushImage@1
-  #           displayName: "Push to Amazon ECR"
-  #           inputs:
-  #             awsCredentials: 'aws-service-connection'
-  #             regionName: 'us-east-1'
-  #             imageSource: 'imageName'
-  #             sourceImageName: '$(Name)'
-  #             sourceImageId: '$(Name):$(imageTag)'
-  #             sourceImageTag: '$(imageTag)'
-  #             repositoryName: 'ecommerce/frontend'
-  #             pushTag: '$(imageTag)'
+          - task: ECRPushImage@1
+            displayName: "Push to Amazon ECR"
+            inputs:
+              awsCredentials: 'aws-service-connection'
+              regionName: 'us-east-1'
+              imageSource: 'imageName'
+              sourceImageName: '$(Name)'
+              sourceImageId: '$(Name):$(imageTag)'
+              sourceImageTag: '$(imageTag)'
+              repositoryName: 'ecommerce/frontend'
+              pushTag: '$(imageTag)'
 
           
   # - stage: DeployToECS
