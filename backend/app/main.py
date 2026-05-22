@@ -26,7 +26,7 @@ def on_startup():
     Base.metadata.create_all(bind=engine)
 
 
-@app.get("/health")
+@app.get("/api/health")
 def health_check():
     return {"status": "ok"}
 

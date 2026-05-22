@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-deployment
+  namespace: backend
+
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: 235110230377.dkr.ecr.us-east-1.amazonaws.com/ecommerce/backend:latest
+
+          env:
+            - name: DATABASE_URL
+              value: "postgresql+psycopg2://db_admin:12345678@ecommerce-db.cejy6m00sfe7.us-east-1.rds.amazonaws.com:5432/ecommerce"
+            - name: SECRET_KEY
+              value: "4cdoXlXvwkhJlEC6XncP7MxSlPmNFGQoKoOsxC30Mv4"
+            - name: ACCESS_TOKEN_EXPIRE_MINUTES
+              value: "60"
+            - name: CORS_ORIGINS
+              value: "*"
+
+          ports:
+            - containerPort: 80
+
+          readinessProbe:
+            httpGet:
+            path: /api/health
+            port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+            path: /api/health
+            port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
