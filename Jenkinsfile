@@ -2,7 +2,6 @@ pipeline {
     agent any
 
     options {
-        // Prevent the pipeline from hanging indefinitely
         timeout(time: 1, unit: 'HOURS')
     }
 
@@ -10,7 +9,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 echo '--- Stage 1: Checkout ---'
-                echo 'Checking out source code from repository...'
+                echo "Checking out source code from branch: ${env.BRANCH_NAME ?: 'unknown'}..."
                 // checkout scm
             }
         }
@@ -34,22 +33,24 @@ pipeline {
             steps {
                 echo '--- Stage 4: Deploy to Staging ---'
                 echo 'Deploying build artifact to Staging environment...'
-                echo 'Staging deployment complete. Ready for verification.'
+                echo 'Staging deployment complete.'
             }
         }
 
         stage('Production Approval') {
+            when {
+                // Matches relase/v1.0, relase/v2.1, etc. Skips 'main' and other branches.
+                // Note: Change to 'release/v*' if your branch prefix has an 'e'
+                branch 'relase/v*'
+            }
             steps {
                 echo '--- Stage 5: Production Approval ---'
-                echo 'Pausing pipeline. Waiting for manual sign-off to deploy to Production...'
+                echo "Release branch (${env.BRANCH_NAME}) detected. Waiting for manual Production sign-off..."
                 
-                // Timeout prevents holding up a Jenkins executor if nobody responds
                 timeout(time: 30, unit: 'MINUTES') {
                     input(
-                        message: 'Approve deployment to Production?',
+                        message: "Approve deployment of ${env.BRANCH_NAME} to Production?",
                         ok: 'Deploy to Prod'
-                        // Optional: Restrict approval to specific Jenkins users or groups
-                        // submitter: 'admin,release-manager'
                     )
                 }
                 echo 'Production deployment approved!'
@@ -57,9 +58,13 @@ pipeline {
         }
 
         stage('Deploy to Production') {
+            when {
+                // Matches relase/v1.0, relase/v2.1, etc. Skips 'main' and other branches.
+                branch 'relase/v*'
+            }
             steps {
                 echo '--- Stage 6: Deploy to Production ---'
-                echo 'Deploying approved build artifact to Production environment...'
+                echo "Deploying ${env.BRANCH_NAME} build artifact to Production environment..."
                 echo 'Production deployment completed successfully!'
             }
         }
@@ -67,7 +72,7 @@ pipeline {
 
     post {
         success {
-            echo 'Pipeline finished: Application is live in Production.'
+            echo "Pipeline finished successfully for branch: ${env.BRANCH_NAME ?: 'unknown'}."
         }
         aborted {
             echo 'Pipeline aborted: Production deployment was rejected or timed out.'
