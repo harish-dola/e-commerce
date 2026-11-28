@@ -7,6 +7,7 @@ A full-stack starter for a modern e-commerce application using React + Vite on t
 - Frontend: React, Vite, React Router, native `fetch`
 - Backend: FastAPI, SQLAlchemy, JWT auth, bcrypt password hashing
 - Database: PostgreSQL
+- Container: Docker
 
 ## Project structure
 
