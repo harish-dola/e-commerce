@@ -41,7 +41,7 @@ pipeline {
             when {
                 // Matches relase/v1.0, relase/v2.1, etc. Skips 'main' and other branches.
                 // Note: Change to 'release/v*' if your branch prefix has an 'e'
-                branch 'relase/v*'
+                branch 'release/v*'
             }
             steps {
                 echo '--- Stage 5: Production Approval ---'
